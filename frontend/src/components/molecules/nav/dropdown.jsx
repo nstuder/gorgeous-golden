@@ -1,5 +1,5 @@
-import React from "react"
-import { Menu, Transition, Fragment } from "@headlessui/react"
+import React, { Fragment } from "react"
+import { Menu, Transition } from "@headlessui/react"
 import { DropdownLink } from "../../atoms/nav/dropdown-link"
 
 export const Dropdown = ({ data }) => (
