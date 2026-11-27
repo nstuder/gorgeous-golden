@@ -4,10 +4,19 @@
  * An asynchronous bootstrap function that runs before
  * your application gets started.
  *
- * This gives you an opportunity to set up your data model,
- * run jobs, or perform some special logic.
- *
- * See more details here: https://strapi.io/documentation/developer-docs/latest/setup-deployment-guides/configurations.html#bootstrap
+ * Builds the frontend automatically once Strapi is listening, because
+ * the Gatsby build pulls its data from this Strapi instance. This way a
+ * fresh container serves an up-to-date site without a manual trigger.
+ * Enabled in production by default; override with AUTO_BUILD_FRONTEND=true/false.
  */
 
-module.exports = () => {};
+module.exports = () => {
+  const auto = process.env.AUTO_BUILD_FRONTEND;
+  const enabled =
+    auto !== undefined ? auto === 'true' : process.env.NODE_ENV === 'production';
+  if (!enabled) return;
+
+  strapi.server.once('listening', () => {
+    strapi.services.update.buildFrontend();
+  });
+};
