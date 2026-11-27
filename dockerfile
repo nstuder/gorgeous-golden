@@ -1,6 +1,8 @@
 FROM node:14.18.2-bullseye-slim
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt update && apt install -y --no-install-recommends nginx libvips imagemagick ghostscript curl 
+# Debian 11 (bullseye) is end of life, its packages are only on archive.debian.org
+RUN sed -i 's|http://deb.debian.org/debian |http://archive.debian.org/debian |; s|http://security.debian.org/debian-security|http://archive.debian.org/debian-security|; /bullseye-updates/d' /etc/apt/sources.list \
+    && apt update && apt install -y --no-install-recommends nginx libvips imagemagick ghostscript curl 
 RUN mkdir /app && chown 1000:1000 -R /app \
     && curl -sf https://gobinaries.com/tj/node-prune | sh \
     && rm -rf /var/lib/apt/lists/*
