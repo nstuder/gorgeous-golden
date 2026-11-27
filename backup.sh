@@ -7,8 +7,9 @@ IMAGE_VOLUME_PATH="/app/cms/public/uploads"  # The path inside your web containe
 BACKUP_DIR="$HOME/backups/ecker"             # Directory on your host machine to store backups
 # ---------------------
 
-# Exit immediately if a command exits with a non-zero status
-set -e
+# Exit immediately if a command exits with a non-zero status,
+# also when an earlier command in a pipe fails (mysqldump | gzip)
+set -eo pipefail
 
 # 1. Ensure the backup directory exists
 echo "Ensuring backup directory exists at: $BACKUP_DIR"
@@ -27,7 +28,7 @@ MARIADB_USERNAME=$(grep -E 'MYSQL_USER=' .env | cut -d '=' -f 2- | tr -d '\r')
 MARIADB_PASSWORD=$(grep -E 'MYSQL_PASSWORD=' .env | cut -d '=' -f 2- | tr -d '\r')
 MARIADB_DATABASE=$(grep -E 'MYSQL_DATABASE=' .env | cut -d '=' -f 2- | tr -d '\r')
 
-if [ -z "$MARIADB_USERNAME" ] || [ -z "$MARIADB_PASSWORD" ] || [ -z "$MARIADB_DATABASE"]; then
+if [ -z "$MARIADB_USERNAME" ] || [ -z "$MARIADB_PASSWORD" ] || [ -z "$MARIADB_DATABASE" ]; then
     echo "🚨 ERROR: MARIADB_USERNAME or MARIADB_PASSWORD or MARIADB_DATABASE not found or empty in .env. Aborting."
     exit 1
 fi
@@ -36,14 +37,21 @@ fi
 MARIADB_BACKUP_FILE="$BACKUP_DIR/mariadb_dump_$TIMESTAMP.sql.gz"
 echo "Starting MariaDB dump for database '$MARIADB_DATABASE' to $MARIADB_BACKUP_FILE..."
 
-# Execute mysqldump (or mariadb-dump) inside the container, pipe SQL to gzip, and save to host
+# Execute mysqldump inside the container and gzip on the host, so a failing dump
+# fails the script (pipefail). The password goes in via MYSQL_PWD, not the command line.
 # We use --databases to include the CREATE DATABASE statement.
-docker exec "$MARIADB_CONTAINER_NAME" sh -c \
-  "mysqldump --user='$MARIADB_USERNAME' \
-             --password='$MARIADB_PASSWORD' \
-             --databases $MARIADB_DATABASE \
-             --add-drop-database \
-             | gzip" > "$MARIADB_BACKUP_FILE"
+docker exec -e MYSQL_PWD="$MARIADB_PASSWORD" "$MARIADB_CONTAINER_NAME" \
+  mysqldump --user="$MARIADB_USERNAME" \
+            --single-transaction \
+            --databases "$MARIADB_DATABASE" \
+            --add-drop-database \
+  | gzip > "$MARIADB_BACKUP_FILE"
+
+# A complete dump ends with "-- Dump completed"
+if ! zcat "$MARIADB_BACKUP_FILE" | tail -1 | grep -q "Dump completed"; then
+    echo "🚨 ERROR: MariaDB dump $MARIADB_BACKUP_FILE is incomplete. Aborting."
+    exit 1
+fi
 
 echo "✅ MariaDB backup complete."
 

@@ -1,4 +1,11 @@
-sudo docker exec gorgeous-golden-backend /usr/bin/mysqldump -u $GG_DB_USER --password=$GG_DB_PASSWORD $GG_DB_NAME | gzip > backup.sql.gz
+#!/bin/bash
+# Deploy gorgeous-golden. Run from the repository root on the server (~/ecker).
+# Stops on the first error, so nothing is redeployed without a working backup.
+set -eo pipefail
+
+# Backup of database and uploads to ~/backups/ecker
+./backup.sh
+
 git pull
 docker build -t backend .
 docker compose down
